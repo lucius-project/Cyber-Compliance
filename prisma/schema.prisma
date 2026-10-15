@@ -329,6 +329,12 @@ model Evidence {
   evidenceType         EvidenceType @default(OTHER)
   fileReference        String?
   externalUrl          String?
+  // Uploaded attachment on the evidence volume (src/lib/evidence-storage.ts):
+  // storedFileName is the server-generated name on disk, fileName the original.
+  storedFileName       String?      @unique
+  fileName             String?
+  fileMimeType         String?
+  fileSize             Int?
   dateCollected        DateTime?
   collectedById        String?
   reviewDate           DateTime?

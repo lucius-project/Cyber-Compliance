@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# uploaded evidence files (local dev; Docker uses the cyber-compliance-evidence volume)
+/data/

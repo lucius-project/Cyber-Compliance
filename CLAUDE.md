@@ -21,7 +21,8 @@ prune`, `docker network prune`, or any command that stops/removes a container,
 network, volume, or image that isn't prefixed `cyber-compliance`. This
 project's Docker Compose project is named `cyber-compliance`; every resource
 it creates (`cyber-compliance-app`, `cyber-compliance-db`,
-`cyber-compliance-net`, `cyber-compliance-pgdata`) is isolated to that
+`cyber-compliance-net`, `cyber-compliance-pgdata`,
+`cyber-compliance-evidence`) is isolated to that
 namespace. Scope every `docker compose` command to this directory
 (`docker compose -p cyber-compliance ...` or just run it from here) so it can
 never touch another project's containers.
@@ -40,6 +41,17 @@ Cyber Compliance must stay on host port **3200**
 - **Mutations are Server Actions** (`src/lib/actions/*.ts`), not a separate
   REST/API layer - there is intentionally no `src/app/api/`. Forms call
   actions directly; list/detail pages call `revalidatePath` after a mutation.
+  The one Route Handler is `src/app/evidence/[id]/file/route.ts`, which only
+  streams uploaded evidence files back (read-only, not a data API).
+- **Evidence attachments** are uploaded through the `createEvidence` Server
+  Action and written to disk by `src/lib/evidence-storage.ts` (the DB keeps
+  only metadata: `storedFileName`, `fileName`, `fileMimeType`, `fileSize`).
+  In Docker the directory is the `cyber-compliance-evidence` volume at
+  `/app/data/evidence` (`EVIDENCE_STORAGE_DIR`); in `npm run dev` it's
+  `./data/evidence`. Allowed extensions and the 25 MB cap live in
+  `src/lib/evidence-file-types.ts`; the stored MIME type comes from the
+  extension, never the browser, and only images/PDF are served inline. If you
+  raise the cap, raise `serverActions.bodySizeLimit` in `next.config.ts` too.
 - **Next.js 16 breaking changes to remember**: `params` and `searchParams` on
   pages are `Promise`s - always `await` them. Cache Components
   (`cacheComponents: true`) is **not** enabled, so the older, simpler caching
@@ -137,6 +149,10 @@ docker compose up -d --build   # build and start (app on :3200, db internal-only
 docker compose logs -f app      # follow app logs
 docker compose down              # stop THIS project only (safe - scoped by compose project name "cyber-compliance")
 ```
+
+Back up **both** volumes: `cyber-compliance-pgdata` (database) and
+`cyber-compliance-evidence` (uploaded evidence files) - one without the other
+leaves evidence rows pointing at missing files, or files nobody can find.
 
 Postgres does not publish port 5432 to the host by default (see
 `docker-compose.yml` for how to enable it temporarily if you need a local DB

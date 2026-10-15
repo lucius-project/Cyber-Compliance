@@ -30,6 +30,9 @@ COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x ./docker-entrypoint.sh
+# Mount point for the cyber-compliance-evidence volume; a fresh named volume
+# inherits this ownership, so the non-root app user can write uploads.
+RUN mkdir -p /app/data/evidence && chown -R nextjs:nodejs /app/data
 
 USER nextjs
 EXPOSE 3000
