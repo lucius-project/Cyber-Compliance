@@ -9,8 +9,16 @@ export type EmailTask = {
   controlAssessment: { control: { controlNumber: string } } | null;
 };
 
-/** Plain-text email of a client's open remediation tasks, grouped by owner. */
-export function buildTasksEmail(params: { orgName: string; tasks: EmailTask[]; today?: Date }): {
+/**
+ * Plain-text email of a client's open remediation tasks, grouped by owner.
+ * `recipientName` (when sent to a single person) adds a "Hi <first name>," greeting.
+ */
+export function buildTasksEmail(params: {
+  orgName: string;
+  tasks: EmailTask[];
+  recipientName?: string;
+  today?: Date;
+}): {
   subject: string;
   body: string;
 } {
@@ -29,6 +37,10 @@ export function buildTasksEmail(params: { orgName: string; tasks: EmailTask[]; t
 
   const subject = `Open tasks: ${orgName} Compliance Remediation (${shortDate(today)})`;
   const lines: string[] = [];
+  if (params.recipientName) {
+    lines.push(`Hi ${params.recipientName.split(" ")[0]},`);
+    lines.push("");
+  }
   lines.push(`Open remediation tasks for ${orgName} as of ${shortDate(today)} (${tasks.length} total).`);
   lines.push("");
   for (const owner of owners) {

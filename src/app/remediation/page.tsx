@@ -39,15 +39,25 @@ export default async function RemediationPage({
     prisma.organization.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
 
-  // Emailing tasks needs one client: its open tasks (within the current
-  // filters) go to the client's people, its assessors, and the task owners.
-  const selectedOrg = organizations.find((o) => o.id === organizationId);
+  // Emailing tasks needs one client: the filtered one, or the only client
+  // with open tasks in view. Its open tasks (within the current filters) go
+  // either to everyone involved - the client's people, its assessors and the
+  // task owners - or to a single person at the client.
   const openItems = items.filter((i) => (OPEN_REMEDIATION_STATUSES as readonly string[]).includes(i.status));
+  const openOrgIds = new Set(openItems.map((i) => i.organization.id));
+  const selectedOrg = organizations.find(
+    (o) => o.id === (organizationId ?? (openOrgIds.size === 1 ? [...openOrgIds][0] : undefined))
+  );
   let tasksMailtoHref: string | null = null;
   let taskRecipients: string[] = [];
+  let personEmails: { name: string; email: string; href: string }[] = [];
   if (selectedOrg && openItems.length > 0) {
     const [people, assessments] = await Promise.all([
-      prisma.user.findMany({ where: { organizationId: selectedOrg.id, active: true }, select: { email: true } }),
+      prisma.user.findMany({
+        where: { organizationId: selectedOrg.id, active: true },
+        orderBy: { name: "asc" },
+        select: { name: true, email: true },
+      }),
       prisma.assessment.findMany({
         where: { organizationId: selectedOrg.id, assessorId: { not: null } },
         select: { assessor: { select: { email: true } } },
@@ -66,6 +76,18 @@ export default async function RemediationPage({
     tasksMailtoHref = `mailto:${taskRecipients.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(
       subject
     )}&body=${encodeURIComponent(body)}`;
+    personEmails = people
+      .filter((p) => p.email !== SYSTEM_USER_EMAIL)
+      .map((p) => {
+        const personal = buildTasksEmail({ orgName: selectedOrg.name, tasks: openItems, recipientName: p.name });
+        return {
+          name: p.name,
+          email: p.email,
+          href: `mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent(
+            personal.subject
+          )}&body=${encodeURIComponent(personal.body)}`,
+        };
+      });
   }
 
   return (
@@ -75,7 +97,14 @@ export default async function RemediationPage({
           <h1 className="text-2xl font-semibold text-slate-900">Remediation</h1>
           <p className="mt-1 text-sm text-slate-500">Open items across all client organizations.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          {personEmails.map((person) => (
+            <Button key={person.email} asChild variant="outline">
+              <a href={person.href} title={`To: ${person.email}`}>
+                <Mail /> Email to {person.name.split(" ")[0]}
+              </a>
+            </Button>
+          ))}
           {tasksMailtoHref && (
             <Button asChild variant="outline">
               <a href={tasksMailtoHref} title={`To: ${taskRecipients.join(", ")}`}>
@@ -118,7 +147,7 @@ export default async function RemediationPage({
         <Button type="submit" variant="secondary">
           Filter
         </Button>
-        {!selectedOrg && (
+        {!selectedOrg && openItems.length > 0 && (
           <p className="self-center text-sm text-slate-500">Choose an organization to email its open tasks.</p>
         )}
       </form>
